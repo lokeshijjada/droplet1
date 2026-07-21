@@ -1,0 +1,6 @@
+{
+  "name": "DropliQ",
+  "description": "DropliQ is a Smart Water Management dashboard utilizing predictive ML metrics, simulated real-time telemetry, and smart Gemini optimization insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
