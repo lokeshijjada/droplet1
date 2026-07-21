@@ -4,6 +4,38 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DropliQ - Smart Water Management System</title>
+    <script>
+      // Silence HMR WebSocket errors entirely before they can trigger error overlay popups
+      (function() {
+        function isWebSocketError(err) {
+          if (!err) return false;
+          try {
+            const str = (err.message || err.description || String(err)).toLowerCase();
+            if (str.includes('websocket') || str.includes('ws://') || str.includes('wss://') || str.includes('web socket')) {
+              return true;
+            }
+          } catch(e) {}
+          if (err.target && (err.target instanceof WebSocket || (err.target.constructor && err.target.constructor.name === 'WebSocket'))) {
+            return true;
+          }
+          return false;
+        }
+
+        window.addEventListener('unhandledrejection', function(event) {
+          if (isWebSocketError(event.reason) || isWebSocketError(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }, true);
+
+        window.addEventListener('error', function(event) {
+          if (isWebSocketError(event.error) || isWebSocketError(event.message) || isWebSocketError(event)) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }, true);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
