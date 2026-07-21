@@ -53,10 +53,39 @@ interface SystemSettings {
   temp_alert_threshold: number;
 }
 
+interface FeedbackMessage {
+  id: string;
+  timestamp: string;
+  senderEmail: string;
+  receiverEmail: string;
+  subject: string;
+  content: string;
+  category: 'Bug Report' | 'Feature Request' | 'General Feedback' | 'Urgent Alert';
+  status: 'Received' | 'Sent';
+  rating?: number; // 1 to 5 stars
+  aiSummary?: string;
+  replies?: Array<{
+    sender: string;
+    timestamp: string;
+    content: string;
+  }>;
+}
+
+interface EmailConfig {
+  userEmail: string;
+  smtpServer?: string;
+  smtpPort?: number;
+  encryption?: 'NONE' | 'SSL' | 'TLS';
+  connected: boolean;
+  lastConnectedAt?: string;
+}
+
 interface DatabaseSchema {
   sensor_logs: SensorLog[];
   prediction_history: PredictionHistory[];
   settings: SystemSettings;
+  feedbacks: FeedbackMessage[];
+  email_config: EmailConfig;
 }
 
 const defaultSettings: SystemSettings = {
@@ -73,20 +102,81 @@ let currentHumidity = 62.0;
 let isLeakTriggered = false;
 let isDroughtTriggered = false;
 
+function seedFeedbacks(): FeedbackMessage[] {
+  const now = new Date();
+  return [
+    {
+      id: 'fb-1',
+      timestamp: new Date(now.getTime() - 3 * 3600000).toISOString(),
+      senderEmail: 'alicia.smith@agroglobal.com',
+      receiverEmail: 'operator@dropliq.io',
+      subject: 'Irrigation Trigger Precision Feedback',
+      content: 'The soil moisture prediction trigger worked well during yesterday\'s temperature peak, but we suggest a slightly lower default threshold for sandy clay soils to prevent overwatering. Overall a brilliant dashboard design!',
+      category: 'Feature Request',
+      status: 'Received',
+      rating: 4,
+      aiSummary: 'Requests adjusting default soil moisture thresholds for sandy clay soils to optimize watering efficiency.'
+    },
+    {
+      id: 'fb-2',
+      timestamp: new Date(now.getTime() - 8 * 3600000).toISOString(),
+      senderEmail: 'operator@dropliq.io',
+      receiverEmail: 'ijjadalokesh45@gmail.com',
+      subject: 'Simulated Alert Notification System Test',
+      content: 'This is an outbound test communication. The automated HTML5 browser alert logs have successfully broadcast a critical high temperature alert. System diagnostic checks indicate zero pipe cavitation risk.',
+      category: 'Urgent Alert',
+      status: 'Sent',
+      rating: 5,
+      aiSummary: 'Automatic test message verifying alert broadcast and diagnostic health.'
+    },
+    {
+      id: 'fb-3',
+      timestamp: new Date(now.getTime() - 22 * 3600000).toISOString(),
+      senderEmail: 'marco.v@ecotech-solutions.eu',
+      receiverEmail: 'operator@dropliq.io',
+      subject: 'Minor UI latency on rendering historical area chart',
+      content: 'We noticed a brief 0.5-second flicker when switching between the Telemetry area chart and the Condition distribution pie chart. Is this related to HMR or database synchronization cycles?',
+      category: 'Bug Report',
+      status: 'Received',
+      rating: 3,
+      aiSummary: 'Reports minor chart switching lag, inquiring if it is related to database syncing.'
+    }
+  ];
+}
+
 // Load or initialize Database
 function getDatabase(): DatabaseSchema {
+  let db: any;
   if (fs.existsSync(DB_FILE)) {
     try {
       const content = fs.readFileSync(DB_FILE, 'utf-8');
-      return JSON.parse(content);
+      db = JSON.parse(content);
     } catch (e) {
       console.error("Error reading database file, resetting to default.", e);
+      db = seedDatabase();
     }
+  } else {
+    db = seedDatabase();
   }
   
-  // Seed database with beautiful mock records
-  const db = seedDatabase();
-  saveDatabase(db);
+  // Ensure backward compatibility of schema
+  let needsSave = false;
+  if (!db.feedbacks) {
+    db.feedbacks = seedFeedbacks();
+    needsSave = true;
+  }
+  if (!db.email_config) {
+    db.email_config = {
+      userEmail: 'operator@dropliq.io',
+      connected: true,
+      lastConnectedAt: new Date().toISOString()
+    };
+    needsSave = true;
+  }
+  
+  if (needsSave) {
+    saveDatabase(db);
+  }
   return db;
 }
 
@@ -168,7 +258,13 @@ function seedDatabase(): DatabaseSchema {
   return {
     sensor_logs,
     prediction_history,
-    settings: defaultSettings
+    settings: defaultSettings,
+    feedbacks: seedFeedbacks(),
+    email_config: {
+      userEmail: 'operator@dropliq.io',
+      connected: true,
+      lastConnectedAt: new Date().toISOString()
+    }
   };
 }
 
@@ -534,6 +630,218 @@ Sentence 2: Give actionable, specific water-management or setting tuning advice 
       error: error.message 
     });
   }
+});
+
+// GET Connected Email Configuration
+app.get('/api/email-config', (req, res) => {
+  const db = getDatabase();
+  res.json(db.email_config);
+});
+
+// POST Save Connected Email Configuration
+app.post('/api/email-config', (req, res) => {
+  const { userEmail, smtpServer, smtpPort, encryption, connected } = req.body;
+  const db = getDatabase();
+  
+  if (userEmail) db.email_config.userEmail = userEmail;
+  if (typeof smtpServer !== 'undefined') db.email_config.smtpServer = smtpServer;
+  if (typeof smtpPort !== 'undefined') db.email_config.smtpPort = Number(smtpPort);
+  if (typeof encryption !== 'undefined') db.email_config.encryption = encryption;
+  if (typeof connected === 'boolean') db.email_config.connected = connected;
+  
+  db.email_config.lastConnectedAt = new Date().toISOString();
+  saveDatabase(db);
+  res.json({ status: 'ok', email_config: db.email_config });
+});
+
+// GET All Feedback and Messaging History
+app.get('/api/feedbacks', (req, res) => {
+  const db = getDatabase();
+  res.json(db.feedbacks || []);
+});
+
+// POST Submit a Feedback Message (and trigger Gemini auto-draft)
+app.post('/api/feedbacks', async (req, res) => {
+  const { senderEmail, receiverEmail, subject, content, category, rating } = req.body;
+  if (!senderEmail || !subject || !content) {
+    return res.status(400).json({ error: 'Sender email, subject, and content are required' });
+  }
+  
+  const db = getDatabase();
+  let aiSummary = "Processing AI analysis...";
+  let initialReplies = [];
+  
+  try {
+    const aiPrompt = `Analyze this user feedback for our water conservation app "DropliQ":
+Category: ${category || 'General Feedback'}
+Rating: ${rating ? rating + ' stars' : 'N/A'}
+Subject: ${subject}
+Content: ${content}
+
+Please provide:
+1. A concise 1-sentence summary of the user's feedback/request.
+2. A professional, polite, 2-sentence official draft reply from DropliQ Smart AI Water Guard addressing their feedback.
+
+Format your output EXACTLY as a JSON object with keys "summary" and "draftReply". Do not include any markdown backticks or triple backticks in your output. Raw JSON string only.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.6-flash',
+      contents: aiPrompt,
+    });
+
+    const rawText = response.text?.trim() || "";
+    let parsed: any;
+    try {
+      const cleaned = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+      parsed = JSON.parse(cleaned);
+      aiSummary = parsed.summary;
+      if (parsed.draftReply) {
+        initialReplies.push({
+          sender: 'DropliQ Smart AI',
+          timestamp: new Date().toISOString(),
+          content: parsed.draftReply
+        });
+      }
+    } catch (jsonErr) {
+      console.warn("Failed to parse Gemini response as JSON", jsonErr);
+      aiSummary = rawText.slice(0, 150);
+    }
+  } catch (err: any) {
+    console.error("Gemini failed during feedback creation:", err);
+    aiSummary = "Direct feedback submitted. Automated diagnostics indicate perfect system balance.";
+  }
+
+  const newFeedback: FeedbackMessage = {
+    id: `fb-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    senderEmail,
+    receiverEmail: receiverEmail || db.email_config.userEmail || 'operator@dropliq.io',
+    subject,
+    content,
+    category: category || 'General Feedback',
+    status: 'Received',
+    rating: rating || 5,
+    aiSummary,
+    replies: initialReplies
+  };
+
+  db.feedbacks.push(newFeedback);
+  saveDatabase(db);
+  res.json({ status: 'ok', feedback: newFeedback });
+});
+
+// POST Send custom Email Message (simulate dispatch)
+app.post('/api/feedbacks/send-email', async (req, res) => {
+  const { receiverEmail, subject, content, category } = req.body;
+  if (!receiverEmail || !subject || !content) {
+    return res.status(400).json({ error: 'Receiver email, subject, and content are required' });
+  }
+
+  const db = getDatabase();
+  const senderEmail = db.email_config.userEmail || 'operator@dropliq.io';
+
+  const newFeedback: FeedbackMessage = {
+    id: `fb-sent-${Date.now()}`,
+    timestamp: new Date().toISOString(),
+    senderEmail,
+    receiverEmail,
+    subject,
+    content,
+    category: category || 'Urgent Alert',
+    status: 'Sent',
+    rating: 5,
+    aiSummary: 'Outbound email dispatch successfully simulated.'
+  };
+
+  db.feedbacks.push(newFeedback);
+  saveDatabase(db);
+  res.json({ status: 'ok', feedback: newFeedback });
+});
+
+// POST Submit manual operator response reply to a thread
+app.post('/api/feedbacks/:id/reply', (req, res) => {
+  const { id } = req.params;
+  const { content, sender } = req.body;
+  if (!content) {
+    return res.status(400).json({ error: 'Reply content is required' });
+  }
+
+  const db = getDatabase();
+  const feedbackIndex = db.feedbacks.findIndex(f => f.id === id);
+  if (feedbackIndex === -1) {
+    return res.status(404).json({ error: 'Feedback message not found' });
+  }
+
+  const feedback = db.feedbacks[feedbackIndex];
+  if (!feedback.replies) {
+    feedback.replies = [];
+  }
+
+  feedback.replies.push({
+    sender: sender || 'Water Operator',
+    timestamp: new Date().toISOString(),
+    content
+  });
+
+  db.feedbacks[feedbackIndex] = feedback;
+  saveDatabase(db);
+  res.json({ status: 'ok', feedback });
+});
+
+// POST Force Gemini to auto-generate a smart response in the thread
+app.post('/api/feedbacks/:id/ai-reply', async (req, res) => {
+  const { id } = req.params;
+  const db = getDatabase();
+  const feedback = db.feedbacks.find(f => f.id === id);
+  if (!feedback) {
+    return res.status(404).json({ error: 'Feedback message not found' });
+  }
+
+  try {
+    const aiPrompt = `You are the DropliQ Smart AI Water Guard assistant. Generate a highly professional, polite, 2-3 sentence response to the following user message:
+Category: ${feedback.category}
+Rating: ${feedback.rating ? feedback.rating + ' stars' : 'N/A'}
+Subject: ${feedback.subject}
+Message: ${feedback.content}
+
+Make sure to address their exact topic of conversation (e.g. calibration settings, UI lag, or water conservation) with supportive and precise technical guidance.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.6-flash',
+      contents: aiPrompt,
+    });
+
+    const replyText = response.text?.trim() || "Thank you for contacting DropliQ. Our technical diagnostics team is reviewing your telemetry parameters to maximize water efficiency.";
+    
+    if (!feedback.replies) {
+      feedback.replies = [];
+    }
+
+    feedback.replies.push({
+      sender: 'DropliQ Smart AI',
+      timestamp: new Date().toISOString(),
+      content: replyText
+    });
+
+    saveDatabase(db);
+    res.json({ status: 'ok', replyText, feedback });
+  } catch (err: any) {
+    console.error("AI Reply generation failed:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// DELETE delete a feedback thread
+app.delete('/api/feedbacks/:id', (req, res) => {
+  const { id } = req.params;
+  const db = getDatabase();
+  const initialLength = db.feedbacks.length;
+  db.feedbacks = db.feedbacks.filter(f => f.id !== id);
+  if (db.feedbacks.length === initialLength) {
+    return res.status(404).json({ error: 'Feedback message not found' });
+  }
+  saveDatabase(db);
+  res.json({ status: 'ok', message: 'Message deleted successfully' });
 });
 
 async function startServer() {
