@@ -1,7 +1,8 @@
 # DropliQ 💧
 ### Smart Water Management & Precision Irrigation Predictor
+#### **Made with ❤️ by Lokesh**
 
-**DropliQ** is a highly sophisticated, full-stack telemetry and diagnostic control panel engineered to maximize agricultural and residential water efficiency. By pairing physical sensor simulation, predictive machine learning thresholds, a secure SMTP email dispatch hub, and real-time Gemini AI-powered feedback management, DropliQ provides water operators with complete oversight of their water enclaves.
+**DropliQ** is a highly sophisticated, full-stack telemetry and diagnostic control panel engineered to maximize agricultural and residential water efficiency. Created by **Lokesh**, this platform pairs physical sensor simulation, predictive machine learning thresholds, a secure SMTP email dispatch hub, and real-time Gemini AI-powered feedback management to provide water operators with complete oversight of their water enclaves.
 
 ---
 
@@ -79,4 +80,4 @@ DropliQ rejects standard templated aesthetics in favor of a deliberate, professi
 
 ---
 
-*Engineered with precision for a sustainable tomorrow.*
+*Engineered with precision for a sustainable tomorrow. Made by Lokesh.*

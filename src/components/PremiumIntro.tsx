@@ -187,11 +187,14 @@ export default function PremiumIntro({ onComplete }: PremiumIntroProps) {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.6, duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-              className="text-center"
+              className="text-center flex flex-col items-center gap-2"
             >
               <h1 className="text-xs md:text-sm font-bold text-slate-400 tracking-[0.15em] uppercase">
                 Smart Water Guard & Irrigation Predictor
               </h1>
+              <span className="text-[10px] font-black tracking-[0.25em] text-emerald-400 uppercase bg-emerald-950/40 border border-emerald-800/40 px-3 py-1 rounded-full">
+                MADE BY LOKESH
+              </span>
             </motion.div>
           </div>
 

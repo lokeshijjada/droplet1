@@ -2925,9 +2925,9 @@ export default function App() {
       {/* FOOTER METADATA PANEL */}
       <footer className="bg-white border-t border-slate-100 py-6 text-center text-xs text-slate-400 mt-auto">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="font-semibold">&copy; 2026 DropliQ. Designed with high-performance mathematical visual layout.</p>
+          <p className="font-semibold">&copy; 2026 DropliQ. Designed & Built with ❤️ by <span className="text-slate-700 font-extrabold uppercase tracking-wide">Lokesh</span>.</p>
           <div className="flex items-center gap-4 text-slate-500 font-bold">
-            <span className="flex items-center gap-1.5"><Heart className="w-3.5 h-3.5 text-red-500 animate-pulse" /> Precision Crafted</span>
+            <span className="flex items-center gap-1.5"><Heart className="w-3.5 h-3.5 text-red-500 animate-pulse" /> Made by Lokesh</span>
             <span>&bull;</span>
             <span className="flex items-center gap-1.5"><Database className="w-3.5 h-3.5 text-slate-400" /> SQL-Lite Engine Ready</span>
           </div>
